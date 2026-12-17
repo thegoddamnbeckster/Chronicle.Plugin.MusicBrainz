@@ -408,7 +408,7 @@ public sealed class MusicBrainzMetadataProvider : IMetadataProvider, IExternalId
     /// Returns a boost score (0..60).
     /// +10 per track with matching track number; +10 per track with duration within tolerance.
     /// </summary>
-    private static int ScoreSubItemMetadata(
+    internal static int ScoreSubItemMetadata(
         IReadOnlyList<(int TrackNumber, string Title, int? DurationMs)> mbTracks,
         IReadOnlyList<SiblingInfo>? localItems)
     {
@@ -416,9 +416,11 @@ public sealed class MusicBrainzMetadataProvider : IMetadataProvider, IExternalId
         int score = 0;
 
         // Build a lookup: MusicBrainz track number → duration in seconds
-        var mbByNumber = mbTracks.ToDictionary(
-            t => t.TrackNumber,
-            t => t.DurationMs.HasValue ? t.DurationMs.Value / 1000 : (int?)null);
+        // Every disc of a multi-disc release starts again at track 1: a number seen twice keeps its first track, rather than the
+        // duplicate key throwing and the caller silently dropping this whole boost for every multi-disc album.
+        var mbByNumber = mbTracks
+            .GroupBy(t => t.TrackNumber)
+            .ToDictionary(g => g.Key, g => g.First().DurationMs is { } ms ? ms / 1000 : (int?)null);
 
         foreach (var local in localItems)
         {
